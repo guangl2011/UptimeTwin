@@ -9,13 +9,13 @@ import { ApiError, getAssessment, listAssessments, runAssessment } from '../api'
 import type {
   AssessmentReport,
   AssessmentSummary,
-  EvidenceCitation,
   Finding,
   RiskForecast,
   ServiceAssessment,
   ThermalExposure,
 } from '../types'
 import { StatusBadge, statusFromRisk } from '../status'
+import { CitationList } from './citations'
 import { ErrorNote } from './ErrorNote'
 
 interface Props {
@@ -29,21 +29,6 @@ const FINDING_LABELS: Record<Finding['kind'], string> = {
   unserved_service: 'Unserved service',
   life_safety_isolation: 'Life-safety isolation',
   thermal_buffer_short: 'Thermal buffer < response time',
-}
-
-function CitationList({ citations }: { citations: EvidenceCitation[] }) {
-  if (citations.length === 0) {
-    return <span className="empty">no citations</span>
-  }
-  return (
-    <ul className="citations">
-      {citations.map((citation) => (
-        <li key={citation.record_id}>
-          <code>{citation.kind}</code> — {citation.claim} (provenance #{citation.record_id})
-        </li>
-      ))}
-    </ul>
-  )
 }
 
 function riskClass(riskLevel: string): string {

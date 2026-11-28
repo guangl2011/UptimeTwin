@@ -12,9 +12,13 @@ import { ApiError, createFacility, listFacilities, listVersions } from './api'
 import type { Facility } from './types'
 import { ErrorNote } from './steps/ErrorNote'
 import { AssetsStep } from './steps/AssetsStep'
+import { EvidenceStep } from './steps/EvidenceStep'
 import { InventoryStep } from './steps/InventoryStep'
+import { PlannerStep } from './steps/PlannerStep'
 import { ReportStep } from './steps/ReportStep'
+import { ServicesStep } from './steps/ServicesStep'
 import { TopologyStep } from './steps/TopologyStep'
+import { WorkOrdersStep } from './steps/WorkOrdersStep'
 import './styles.css'
 
 type Screen =
@@ -35,28 +39,18 @@ const SEGMENTS: Array<{ value: string; label: string }> = [
 
 /** Sidebar order mirrors product spec §2.2: Overview, Assets, Services,
  *  Dependency graph, Maintenance planner, Evidence, Data quality, Work
- *  orders. Items without a built backend open a placeholder panel instead
- *  of invented data. */
-const NAV: Array<{ id: Screen; label: string; built: boolean }> = [
-  { id: 'report', label: 'Overview', built: true },
-  { id: 'assets', label: 'Assets', built: true },
-  { id: 'services', label: 'Services', built: false },
-  { id: 'topology', label: 'Dependency graph', built: true },
-  { id: 'planner', label: 'Maintenance planner', built: false },
-  { id: 'evidence', label: 'Evidence', built: false },
-  { id: 'inventory', label: 'Data quality', built: true },
-  { id: 'workorders', label: 'Work orders · InsmartFix', built: false },
+ *  orders. All eight screens are built; where a backend module is missing
+ *  the screen labels the gap explicitly instead of inventing data. */
+const NAV: Array<{ id: Screen; label: string }> = [
+  { id: 'report', label: 'Overview' },
+  { id: 'assets', label: 'Assets' },
+  { id: 'services', label: 'Services' },
+  { id: 'topology', label: 'Dependency graph' },
+  { id: 'planner', label: 'Maintenance planner' },
+  { id: 'evidence', label: 'Evidence' },
+  { id: 'inventory', label: 'Data quality' },
+  { id: 'workorders', label: 'Work orders · InsmartFix' },
 ]
-
-const PLACEHOLDER_COPY: Record<string, string> = {
-  services: 'Per-service drilldowns are not part of this demo yet — the full service table with tier, redundancy, risk and thermal buffer is on the Overview screen.',
-  planner:
-    'The maintenance planner (counterfactual plan comparison) is not wired to a backend yet. Plans are never issued automatically; nothing runs until an engineer confirms.',
-  evidence:
-    'The evidence browser is not part of this demo yet. Every finding on the Overview screen already cites its dated, traceable evidence records.',
-  workorders:
-    'InsmartFix work-order drafts are not wired to a backend yet. Drafts would only ever be proposals — nothing runs until an engineer confirms.',
-}
 
 function BrandMark() {
   return (
@@ -122,23 +116,12 @@ function Sidebar({
           key={item.id}
           type="button"
           className={`nav-item${screen === item.id ? ' active' : ''}`}
-          disabled={!item.built}
-          title={item.built ? undefined : 'not part of this demo yet'}
           onClick={() => onNavigate(item.id)}
         >
           {item.label}
         </button>
       ))}
     </nav>
-  )
-}
-
-function Placeholder({ screen }: { screen: Screen }) {
-  return (
-    <section>
-      <h2>{NAV.find((item) => item.id === screen)?.label}</h2>
-      <p className="empty">{PLACEHOLDER_COPY[screen]}</p>
-    </section>
   )
 }
 
@@ -318,10 +301,10 @@ export default function App() {
             <ReportStep facilityId={facility.id} onBack={() => setScreen('topology')} />
           )}
           {screen === 'assets' && <AssetsStep facilityId={facility.id} />}
-          {(screen === 'services' ||
-            screen === 'planner' ||
-            screen === 'evidence' ||
-            screen === 'workorders') && <Placeholder screen={screen} />}
+          {screen === 'services' && <ServicesStep facilityId={facility.id} />}
+          {screen === 'planner' && <PlannerStep facilityId={facility.id} />}
+          {screen === 'evidence' && <EvidenceStep facilityId={facility.id} />}
+          {screen === 'workorders' && <WorkOrdersStep facilityId={facility.id} />}
         </main>
       </div>
     </div>
