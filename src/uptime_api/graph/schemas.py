@@ -44,6 +44,15 @@ class ProvenanceOut(BaseModel):
     created_at: datetime
 
 
+class ProvenanceRecordOut(ProvenanceOut):
+    """A provenance record enriched for evidence browsing: the SHA-256 of
+    its stored content (canonical JSON over kind/system/ref/payload), so a
+    citation can be checked against what is stored. Content versioning is
+    not tracked yet — absent here, not faked."""
+
+    content_hash: str
+
+
 class NodeIn(BaseModel):
     """One graph node in a commit payload."""
 
