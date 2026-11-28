@@ -1,44 +1,54 @@
 /*
- * Console styling — UptimeTwin product design.
- * Dark navy surfaces, left sidebar shell, Inter body, JetBrains Mono for
- * data, light-blue primary actions. Matches the approved product mockups.
+ * Console styling — UptimeTwin product design, per the Operator Dashboard
+ * product spec §3: background #0B0F19, surfaces #121826, borders #222A3A,
+ * primary text #E6E8EE, secondary text #9AA3B5, accent #8AB4FF. Space
+ * Grotesk headings, Inter text, IBM Plex Mono for numbers/timestamps/codes.
+ * Color never carries meaning alone — every status badge pairs a shape with
+ * a text label (Elevated ▲, Watch ◆, Normal ●, Abstained ■).
  */
 
 :root {
   color-scheme: dark;
 
-  /* Backgrounds and surfaces */
-  --bg: #0a0e1a;
-  --bg-deep: #070b14;
-  --surface: #0e1526;
-  --surface-2: #121a2c;
-  --surface-menu: #182236;
+  /* Backgrounds and surfaces (spec §3) */
+  --bg: #0b0f19;
+  --bg-deep: #070b13;
+  --surface: #121826;
+  --surface-2: #161d2e;
+  --surface-menu: #161d2e;
 
-  /* Ink */
-  --text: #e8edf5;
-  --muted: #8a95a8;
-  --faint: #5c6880;
+  /* Ink (spec §3) */
+  --text: #e6e8ee;
+  --muted: #9aa3b5;
+  --faint: #6b7488;
 
-  /* Lines */
-  --border: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.14);
+  /* Lines (spec §3) */
+  --border: #222a3a;
+  --line-strong: #303a50;
 
-  /* Brand and status */
-  --accent: #6f9ef8;
-  --primary-bg: #aecbfa;
-  --primary-ink: #0a1128;
-  --teal-lite: #5bccd9;
-  --high: #ff6b5e;
-  --elevated: #f0a63c;
-  --low: #3ecf8e;
-  --brand-gradient: linear-gradient(115deg, #5bccd9, #00d4e6);
+  /* Status palette (spec §3): color only for abnormal, always with a shape
+   * and a label. Normal is grey. */
+  --status-elevated: #ff8a80;
+  --status-watch: #f5b84a;
+  --status-normal: #9aa3b5;
+  --status-abstained: #8ab4ff;
 
-  /* Type */
+  /* Accent for selection and primary buttons (spec §3) */
+  --accent: #8ab4ff;
+  --primary-bg: #8ab4ff;
+  --primary-ink: #0b1120;
+  --teal-lite: #8ab4ff;
+  --high: #ff8a80;
+  --elevated: #f5b84a;
+  --low: var(--status-normal);
+  --brand-gradient: linear-gradient(115deg, #8ab4ff, #6ee7f0);
+
+  /* Type (spec §3) */
   --font-display: 'Space Grotesk', 'Inter', -apple-system, BlinkMacSystemFont,
     'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI',
     'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas,
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas,
     monospace;
 }
 
@@ -560,17 +570,66 @@ code {
 }
 
 .risk-high {
-  color: var(--high);
+  color: var(--status-elevated);
   font-weight: 700;
 }
 
 .risk-elevated {
-  color: var(--elevated);
+  color: var(--status-watch);
   font-weight: 700;
 }
 
 .risk-low {
-  color: var(--low);
+  color: var(--status-normal);
+}
+
+/* Status system (spec §3): one system across every screen — shape + label,
+ * color reserved for abnormal states. */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.status-shape {
+  font-size: 0.66rem;
+  line-height: 1;
+}
+
+.status-elevated {
+  color: var(--status-elevated);
+  font-weight: 600;
+}
+
+.status-watch {
+  color: var(--status-watch);
+  font-weight: 600;
+}
+
+.status-normal {
+  color: var(--status-normal);
+}
+
+.status-abstained {
+  color: var(--status-abstained);
+}
+
+/* Freshness label (spec §2.1): amber past 30 min, red past 2 h. */
+.freshness {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--status-normal);
+}
+
+.freshness.stale {
+  color: var(--status-watch);
+}
+
+.freshness.down {
+  color: var(--status-elevated);
 }
 
 /* RDS v1.2 service tiers: C = mission critical, B = important, A = routine. */

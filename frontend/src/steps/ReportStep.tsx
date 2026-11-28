@@ -15,6 +15,7 @@ import type {
   ServiceAssessment,
   ThermalExposure,
 } from '../types'
+import { StatusBadge, statusFromRisk } from '../status'
 import { ErrorNote } from './ErrorNote'
 
 interface Props {
@@ -134,48 +135,146 @@ function Forecasts({ forecasts }: { forecasts: RiskForecast[] }) {
 }
 
 function ReportView({ report }: { report: AssessmentReport }) {
-  const attention = report.services.filter(
+  // Spec §4.1: the headline ranks Tier C services. Pre-v1.2 reports carry no
+  // tier — fall back to all assessed services, labeled honestly.
+  const tiered = report.services.every((service) => service.tier)
+  const tierC = tiered
+    ? report.services.filter((service) => service.tier?.tier === 'C')
+    : report.services
+  const attention = tierC.filter(
     (service) => service.criticality.risk_level !== 'low',
-  ).length
-  const spofCount = report.services.reduce(
-    (total, service) => total + service.single_points_of_failure.length,
-    0,
   )
+  const gapServices = report.services.filter(
+    (service) => service.data_gaps.length > 0,
+  )
+
+  // Tile 2 — lowest redundancy: a first fault that interrupts a service with
+  // designed redundancy is the erosion the spec cares about.
+  const interrupted = tierC.filter(
+    (service) => !service.exposure.first_fault_tolerated,
+  )
+  const lowest =
+    interrupted.length > 0
+      ? interrupted.reduce((a, b) =>
+          a.single_points_of_failure.length >= b.single_points_of_failure.length
+            ? a
+            : b,
+        )
+      : null
+
+  // Tile 3 — shortest time to loss: deterministic thermal buffer after the
+  // worst fault. The p10 forecast needs the (default-off) forecasting module.
+  const thermals = tierC.filter(
+    (service) =>
+      service.thermal !== null &&
+      service.thermal !== undefined &&
+      service.thermal.buffer_hours_after_worst_fault !== null,
+  )
+  const tightest = thermals.reduce<(typeof tierC)[number] | null>(
+    (best, service) => {
+      const buffer = service.thermal?.buffer_hours_after_worst_fault ?? null
+      const bestBuffer = best?.thermal?.buffer_hours_after_worst_fault ?? null
+      if (buffer === null) return best
+      if (bestBuffer === null || buffer < bestBuffer) return service
+      return best
+    },
+    null,
+  )
+
+  // Tile 4 — evidence coverage: share of Tier C services with at least one
+  // evidence citation (proxy; the RDS S-2.3 gate rate is not computed here).
+  const withEvidence = tierC.filter((service) => service.evidence.length > 0)
+
+  const defaultSelection = attention[0] ?? tierC[0] ?? report.services[0] ?? null
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selected =
+    report.services.find((service) => service.service_id === selectedId) ??
+    defaultSelection
+
+  const topFinding = report.findings[0] ?? null
+
   return (
     <div>
       <div className="report-hero">
         <h2>
-          {attention === 0
-            ? 'All services within tolerance'
-            : `${attention} of ${report.services.length} services need attention`}
+          {attention.length === 0
+            ? tiered
+              ? 'All Tier C services within tolerance'
+              : 'All services within tolerance'
+            : `${attention.length} ${tiered ? 'Tier C ' : ''}services need attention`}
         </h2>
         <p className="lede">
-          Pinned to graph version <strong>{report.graph_version}</strong> — this
-          report is stored and reproducible byte-for-byte. Risk figures come from
-          the deterministic assessment; forecasts below are informational only.
+          {topFinding !== null
+            ? `Top issue: ${topFinding.title}.`
+            : 'No findings — every service tolerates a first fault.'}{' '}
+          Pinned to graph version <strong>v{report.graph_version}</strong> —
+          this report is stored and reproducible byte-for-byte. States come from
+          the deterministic assessment; 72 h probabilistic risk (90% intervals)
+          needs the forecasting module, which is off by default.
+        </p>
+        <p className="freshness">
+          Recomputed {report.evidence_window?.to ?? '—'} · model RDS v1.2
         </p>
       </div>
 
       <div className="stat-cards">
         <div className="stat-card">
-          <p className="stat-label">Findings (ranked)</p>
-          <div className="stat-value">{report.findings.length}</div>
-          <p className="stat-note">deterministic, evidence-cited</p>
+          <p className="stat-label">Critical services elevated</p>
+          <div className="stat-value">
+            {attention.length}
+            <small> / {tierC.length}</small>
+          </div>
+          <p className="stat-note">
+            {tiered ? 'Tier C services, deterministic state' : 'assessed services'}
+            {gapServices.length > 0
+              ? ` · ${gapServices.length} with data gaps`
+              : ' · no data gaps'}
+          </p>
         </div>
         <div className="stat-card">
-          <p className="stat-label">Services assessed</p>
-          <div className="stat-value">{report.services.length}</div>
-          <p className="stat-note">RDS v1.2 tiering</p>
+          <p className="stat-label">Lowest redundancy now</p>
+          <div className="stat-value">
+            {lowest === null ? (
+              'design'
+            ) : (
+              <>
+                {lowest.redundancy}
+                <small> → first fault interrupts</small>
+              </>
+            )}
+          </div>
+          <p className="stat-note">
+            {lowest === null
+              ? 'all first faults tolerated'
+              : `${lowest.service_id} — ${lowest.single_points_of_failure.length} SPOF(s)`}
+          </p>
         </div>
         <div className="stat-card">
-          <p className="stat-label">Single points of failure</p>
-          <div className="stat-value">{spofCount}</div>
-          <p className="stat-note">assets with no redundancy path</p>
+          <p className="stat-label">Shortest time to loss</p>
+          <div className="stat-value">
+            {tightest === null
+              ? '—'
+              : `${(tightest.thermal?.buffer_hours_after_worst_fault ?? 0).toFixed(1)} h`}
+          </div>
+          <p className="stat-note">
+            {tightest === null
+              ? 'no thermal buffers on this site'
+              : `${tightest.service_id} · thermal buffer vs ${
+                  tightest.thermal?.response_hours ?? '?'
+                } h response · p10 forecasting off`}
+          </p>
         </div>
         <div className="stat-card">
-          <p className="stat-label">Data gaps</p>
-          <div className="stat-value">{report.data_gaps.length}</div>
-          <p className="stat-note">shown as gaps, never guessed</p>
+          <p className="stat-label">Evidence coverage</p>
+          <div className="stat-value">
+            {tierC.length === 0
+              ? '—'
+              : `${Math.round((withEvidence.length / tierC.length) * 100)}%`}
+          </div>
+          <p className="stat-note">
+            Tier C services with ≥ 1 evidence citation ({withEvidence.length}/
+            {tierC.length}) · RDS S-2.3 gate rate not yet computed
+          </p>
         </div>
       </div>
 
@@ -197,14 +296,15 @@ function ReportView({ report }: { report: AssessmentReport }) {
         </ol>
       )}
 
-      <h3>Services</h3>
+      <h3>Service risk table</h3>
       <table>
         <thead>
           <tr>
             <th>Service</th>
             <th>Tier</th>
             <th>Redundancy</th>
-            <th>Score</th>
+            <th>State</th>
+            <th>Criticality</th>
             <th>Thermal buffer</th>
             <th>First fault</th>
             <th>SPOFs</th>
@@ -212,7 +312,11 @@ function ReportView({ report }: { report: AssessmentReport }) {
         </thead>
         <tbody>
           {report.services.map((service) => (
-            <tr key={service.service_id}>
+            <tr
+              key={service.service_id}
+              onClick={() => setSelectedId(service.service_id)}
+              style={{ cursor: 'pointer' }}
+            >
               <td>
                 <ServiceName service={service} />
               </td>
@@ -226,6 +330,9 @@ function ReportView({ report }: { report: AssessmentReport }) {
                 )}
               </td>
               <td>{service.redundancy}</td>
+              <td>
+                <StatusBadge state={statusFromRisk(service.criticality.risk_level)} />
+              </td>
               <td>
                 <span className={riskClass(service.criticality.risk_level)}>
                   {service.criticality.score}
@@ -245,6 +352,54 @@ function ReportView({ report }: { report: AssessmentReport }) {
           ))}
         </tbody>
       </table>
+
+      {selected !== null && (
+        <div className="why-rank">
+          <h3>Why this rank — {selected.name}</h3>
+          <p>
+            Criticality {selected.criticality.score} ({selected.criticality.risk_level}){' '}
+            from: {selected.criticality.drivers.join('; ')}.{' '}
+            {selected.exposure.first_fault_tolerated
+              ? 'A first fault is tolerated'
+              : 'A first fault interrupts this service'}
+            {selected.exposure.concurrent_faults_tolerated > 0
+              ? `, and ${selected.exposure.concurrent_faults_tolerated} further concurrent fault(s) beyond the first remain tolerated.`
+              : ' with no tolerance beyond the first fault.'}
+          </p>
+          {selected.single_points_of_failure.length > 0 && (
+            <p>
+              Single points of failure:{' '}
+              {selected.single_points_of_failure
+                .map((spof) => `${spof.asset_id} (${spof.reason})`)
+                .join(', ')}
+              .
+            </p>
+          )}
+          {selected.thermal && (
+            <p>
+              Thermal buffer after worst fault:{' '}
+              {selected.thermal.buffer_hours_after_worst_fault === null
+                ? 'no deficit'
+                : `${selected.thermal.buffer_hours_after_worst_fault.toFixed(1)} h${
+                    selected.thermal.response_hours !== null
+                      ? ` vs ${selected.thermal.response_hours} h response`
+                      : ' (response unscored)'
+                  }`}
+              .
+            </p>
+          )}
+          {selected.data_gaps.length > 0 && (
+            <p>
+              Data gaps (shown as gaps, never guessed): {selected.data_gaps.join('; ')}.
+            </p>
+          )}
+          <p className="note">
+            Model status: deterministic RDS v1.2 assessment · probabilistic 72 h
+            risk abstains (forecasting module off).
+          </p>
+          <CitationList citations={selected.evidence} />
+        </div>
+      )}
 
       <h3>Assets</h3>
       <table>
@@ -297,6 +452,12 @@ function ReportView({ report }: { report: AssessmentReport }) {
       )}
 
       <Forecasts forecasts={report.forecasts} />
+
+      <p className="note mode-notice">
+        Shadow mode: outputs are logged and timestamped for validation before
+        events. No notifications go to operations and no confirm actions are
+        available — this product has zero control authority over equipment.
+      </p>
     </div>
   )
 }
