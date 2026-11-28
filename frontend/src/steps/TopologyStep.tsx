@@ -296,6 +296,7 @@ export function TopologyStep({ facilityId, onCommitted }: Props) {
         </button>
         <button
           type="button"
+          className="primary"
           disabled={!anyDraftValid || committing}
           onClick={() => void commit()}
         >

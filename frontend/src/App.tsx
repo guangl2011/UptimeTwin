@@ -1,6 +1,9 @@
 /**
- * App shell — the Phase 2 onboarding scanner: pick or create a facility,
- * intake inventory, confirm topology, read the scored assessment report.
+ * App shell — the Phase 2 onboarding scanner, dressed in the product shell:
+ * top bar (brand, site selector, read-only chips) and left sidebar nav.
+ * Real screens: Overview (assessment report), Dependency graph (topology
+ * review), Data quality (inventory intake). Sections whose backend is not
+ * built render an explicit placeholder — never fake data.
  * Every step talks to the real backend APIs; there is no mock data path.
  */
 
@@ -13,13 +16,126 @@ import { ReportStep } from './steps/ReportStep'
 import { TopologyStep } from './steps/TopologyStep'
 import './styles.css'
 
-type Screen = 'inventory' | 'topology' | 'report'
+type Screen =
+  | 'inventory'
+  | 'topology'
+  | 'report'
+  | 'services'
+  | 'planner'
+  | 'evidence'
+  | 'workorders'
 
 const SEGMENTS: Array<{ value: string; label: string }> = [
   { value: 'cold_chain', label: 'Cold chain' },
   { value: 'aidc', label: 'AIDC data center' },
   { value: 'hospital', label: 'Hospital' },
 ]
+
+/** Sidebar order mirrors the product mockups. Items without a built backend
+ *  are listed but open a placeholder panel instead of invented data. */
+const NAV: Array<{ id: Screen; label: string; built: boolean }> = [
+  { id: 'report', label: 'Overview', built: true },
+  { id: 'services', label: 'Services', built: false },
+  { id: 'topology', label: 'Dependency graph', built: true },
+  { id: 'planner', label: 'Maintenance planner', built: false },
+  { id: 'evidence', label: 'Evidence', built: false },
+  { id: 'inventory', label: 'Data quality', built: true },
+  { id: 'workorders', label: 'Work orders · InsmartFix', built: false },
+]
+
+const PLACEHOLDER_COPY: Record<string, string> = {
+  services: 'Per-service drilldowns are not part of this demo yet — the full service table with tier, redundancy, risk and thermal buffer is on the Overview screen.',
+  planner:
+    'The maintenance planner (counterfactual plan comparison) is not wired to a backend yet. Plans are never issued automatically; nothing runs until an engineer confirms.',
+  evidence:
+    'The evidence browser is not part of this demo yet. Every finding on the Overview screen already cites its dated, traceable evidence records.',
+  workorders:
+    'InsmartFix work-order drafts are not wired to a backend yet. Drafts would only ever be proposals — nothing runs until an engineer confirms.',
+}
+
+function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z" />
+      </svg>
+    </span>
+  )
+}
+
+function TopBar({
+  facility,
+  facilities,
+  onSelected,
+}: {
+  facility: Facility | null
+  facilities: Facility[]
+  onSelected: (facility: Facility) => void
+}) {
+  return (
+    <header className="topbar">
+      <div className="brand">
+        <BrandMark />
+        <span className="brand-name">UptimeTwin</span>
+        <span className="brand-by">by Enerfy</span>
+      </div>
+      {facility !== null && facilities.length > 0 && (
+        <select
+          className="site-select"
+          value={facility.id}
+          onChange={(event) => {
+            const next = facilities.find((f) => f.id === event.target.value)
+            if (next !== undefined) onSelected(next)
+          }}
+        >
+          {facilities.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.name}
+            </option>
+          ))}
+        </select>
+      )}
+      <div className="push">
+        <span className="chip accent">Shadow mode</span>
+        <span className="chip">Read-only · zero control authority</span>
+      </div>
+    </header>
+  )
+}
+
+function Sidebar({
+  screen,
+  onNavigate,
+}: {
+  screen: Screen
+  onNavigate: (screen: Screen) => void
+}) {
+  return (
+    <nav className="sidebar">
+      {NAV.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className={`nav-item${screen === item.id ? ' active' : ''}`}
+          disabled={!item.built}
+          title={item.built ? undefined : 'not part of this demo yet'}
+          onClick={() => onNavigate(item.id)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </nav>
+  )
+}
+
+function Placeholder({ screen }: { screen: Screen }) {
+  return (
+    <section>
+      <h2>{NAV.find((item) => item.id === screen)?.label}</h2>
+      <p className="empty">{PLACEHOLDER_COPY[screen]}</p>
+    </section>
+  )
+}
 
 function FacilityPicker({
   onSelected,
@@ -64,12 +180,12 @@ function FacilityPicker({
 
   return (
     <section>
-      <h2>Choose a facility</h2>
-      {loading && <p className="loading">Loading facilities…</p>}
+      <h2>Choose a site</h2>
+      {loading && <p className="loading">Loading sites…</p>}
       <ErrorNote message={error} onRetry={load} />
       {!loading && facilities.length === 0 && (
         <p className="empty">
-          No facilities yet — create the first one below to start the onboarding scan.
+          No sites yet — create the first one below to start the onboarding scan.
         </p>
       )}
       {facilities.length > 0 && (
@@ -87,11 +203,11 @@ function FacilityPicker({
         </ul>
       )}
 
-      <h3>New facility</h3>
+      <h3>New site</h3>
       <div className="actions">
         <input
           value={name}
-          placeholder="facility name, e.g. Riverside Cold Storage"
+          placeholder="site name, e.g. Riverside Cold Storage"
           onChange={(event) => setName(event.target.value)}
         />
         <select value={segment} onChange={(event) => setSegment(event.target.value)}>
@@ -103,6 +219,7 @@ function FacilityPicker({
         </select>
         <button
           type="button"
+          className="primary"
           disabled={name.trim() === ''}
           onClick={() => void submit()}
         >
@@ -115,79 +232,92 @@ function FacilityPicker({
 
 export default function App() {
   const [facility, setFacility] = useState<Facility | null>(null)
+  const [facilities, setFacilities] = useState<Facility[]>([])
   const [screen, setScreen] = useState<Screen>('inventory')
   const [hasVersions, setHasVersions] = useState(false)
 
   async function selectFacility(selected: Facility) {
     setFacility(selected)
-    setScreen('inventory')
     try {
       const versions = await listVersions(selected.id)
       setHasVersions(versions.length > 0)
-      setScreen(versions.length > 0 ? 'topology' : 'inventory')
+      setScreen(versions.length > 0 ? 'report' : 'inventory')
     } catch {
       // Conservative default: show the inventory step; its own error surface
       // reports backend problems when actions run.
       setHasVersions(false)
+      setScreen('inventory')
     }
   }
 
+  // Refresh the site list for the top-bar selector whenever the active site
+  // changes (covers newly created sites too).
+  useEffect(() => {
+    if (facility === null) return
+    let cancelled = false
+    listFacilities()
+      .then((loaded) => {
+        if (!cancelled) setFacilities(loaded)
+      })
+      .catch(() => {
+        // The picker's own error surface reports backend problems; the
+        // selector just falls back to the current single site.
+        if (!cancelled && facility !== null) setFacilities([facility])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [facility])
+
   if (facility === null) {
     return (
-      <main>
-        <h1>UptimeTwin Console</h1>
-        <FacilityPicker onSelected={(selected) => void selectFacility(selected)} />
-      </main>
+      <div className="app">
+        <TopBar facility={null} facilities={[]} onSelected={(f) => void selectFacility(f)} />
+        <div className="landing">
+          <p className="eyebrow">Site overview</p>
+          <h1>UptimeTwin Console</h1>
+          <FacilityPicker onSelected={(selected) => void selectFacility(selected)} />
+        </div>
+      </div>
     )
   }
 
   return (
-    <main>
-      <header className="topbar">
-        <button
-          type="button"
-          className="link"
-          onClick={() => {
-            setFacility(null)
-            setHasVersions(false)
-          }}
-        >
-          ← facilities
-        </button>
-        <h1>{facility.name}</h1>
-        <nav className="steps">
-          {(['inventory', 'topology', 'report'] as const).map((step) => (
-            <button
-              key={step}
-              type="button"
-              className={screen === step ? 'active' : undefined}
-              onClick={() => setScreen(step)}
-            >
-              {step}
-            </button>
-          ))}
-        </nav>
-      </header>
-      {screen === 'inventory' && (
-        <InventoryStep
-          facility={facility}
-          hasVersions={hasVersions}
-          onImported={() => {
-            setHasVersions(true)
-            setScreen('topology')
-          }}
-          onSkipToTopology={() => setScreen('topology')}
-        />
-      )}
-      {screen === 'topology' && (
-        <TopologyStep
-          facilityId={facility.id}
-          onCommitted={() => setScreen('report')}
-        />
-      )}
-      {screen === 'report' && (
-        <ReportStep facilityId={facility.id} onBack={() => setScreen('topology')} />
-      )}
-    </main>
+    <div className="app">
+      <TopBar
+        facility={facility}
+        facilities={facilities}
+        onSelected={(selected) => void selectFacility(selected)}
+      />
+      <div className="layout">
+        <Sidebar screen={screen} onNavigate={setScreen} />
+        <main className="content">
+          {screen === 'inventory' && (
+            <InventoryStep
+              facility={facility}
+              hasVersions={hasVersions}
+              onImported={() => {
+                setHasVersions(true)
+                setScreen('topology')
+              }}
+              onSkipToTopology={() => setScreen('topology')}
+            />
+          )}
+          {screen === 'topology' && (
+            <TopologyStep
+              facilityId={facility.id}
+              onCommitted={() => setScreen('report')}
+            />
+          )}
+          {screen === 'report' && (
+            <ReportStep facilityId={facility.id} onBack={() => setScreen('topology')} />
+          )}
+          {(screen === 'services' ||
+            screen === 'planner' ||
+            screen === 'evidence' ||
+            screen === 'workorders') && <Placeholder screen={screen} />}
+        </main>
+      </div>
+    </div>
   )
 }
