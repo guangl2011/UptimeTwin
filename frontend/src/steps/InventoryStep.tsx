@@ -117,6 +117,7 @@ export function InventoryStep({ facility, hasVersions, onImported, onSkipToTopol
         </button>
         <button
           type="button"
+          className="primary"
           disabled={
             preview === null || preview.parseable_nodes === 0 || busy !== null
           }

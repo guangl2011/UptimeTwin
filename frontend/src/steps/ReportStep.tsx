@@ -134,12 +134,50 @@ function Forecasts({ forecasts }: { forecasts: RiskForecast[] }) {
 }
 
 function ReportView({ report }: { report: AssessmentReport }) {
+  const attention = report.services.filter(
+    (service) => service.criticality.risk_level !== 'low',
+  ).length
+  const spofCount = report.services.reduce(
+    (total, service) => total + service.single_points_of_failure.length,
+    0,
+  )
   return (
     <div>
-      <p>
-        Pinned to graph version <strong>{report.graph_version}</strong> — this report is
-        stored and reproducible byte-for-byte.
-      </p>
+      <div className="report-hero">
+        <h2>
+          {attention === 0
+            ? 'All services within tolerance'
+            : `${attention} of ${report.services.length} services need attention`}
+        </h2>
+        <p className="lede">
+          Pinned to graph version <strong>{report.graph_version}</strong> — this
+          report is stored and reproducible byte-for-byte. Risk figures come from
+          the deterministic assessment; forecasts below are informational only.
+        </p>
+      </div>
+
+      <div className="stat-cards">
+        <div className="stat-card">
+          <p className="stat-label">Findings (ranked)</p>
+          <div className="stat-value">{report.findings.length}</div>
+          <p className="stat-note">deterministic, evidence-cited</p>
+        </div>
+        <div className="stat-card">
+          <p className="stat-label">Services assessed</p>
+          <div className="stat-value">{report.services.length}</div>
+          <p className="stat-note">RDS v1.2 tiering</p>
+        </div>
+        <div className="stat-card">
+          <p className="stat-label">Single points of failure</p>
+          <div className="stat-value">{spofCount}</div>
+          <p className="stat-note">assets with no redundancy path</p>
+        </div>
+        <div className="stat-card">
+          <p className="stat-label">Data gaps</p>
+          <div className="stat-value">{report.data_gaps.length}</div>
+          <p className="stat-note">shown as gaps, never guessed</p>
+        </div>
+      </div>
 
       <h3>Findings (ranked)</h3>
       {report.findings.length === 0 ? (
@@ -312,7 +350,12 @@ export function ReportStep({ facilityId, onBack }: Props) {
         <button type="button" onClick={onBack}>
           Back to topology
         </button>
-        <button type="button" disabled={running} onClick={() => void run()}>
+        <button
+          type="button"
+          className="primary"
+          disabled={running}
+          onClick={() => void run()}
+        >
           {running ? 'Assessing…' : 'Run new assessment'}
         </button>
       </div>
