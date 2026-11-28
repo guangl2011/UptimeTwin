@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ApiError, createFacility, listFacilities, listVersions } from './api'
 import type { Facility } from './types'
 import { ErrorNote } from './steps/ErrorNote'
+import { AssetsStep } from './steps/AssetsStep'
 import { InventoryStep } from './steps/InventoryStep'
 import { ReportStep } from './steps/ReportStep'
 import { TopologyStep } from './steps/TopologyStep'
@@ -20,6 +21,7 @@ type Screen =
   | 'inventory'
   | 'topology'
   | 'report'
+  | 'assets'
   | 'services'
   | 'planner'
   | 'evidence'
@@ -31,10 +33,13 @@ const SEGMENTS: Array<{ value: string; label: string }> = [
   { value: 'hospital', label: 'Hospital' },
 ]
 
-/** Sidebar order mirrors the product mockups. Items without a built backend
- *  are listed but open a placeholder panel instead of invented data. */
+/** Sidebar order mirrors product spec §2.2: Overview, Assets, Services,
+ *  Dependency graph, Maintenance planner, Evidence, Data quality, Work
+ *  orders. Items without a built backend open a placeholder panel instead
+ *  of invented data. */
 const NAV: Array<{ id: Screen; label: string; built: boolean }> = [
   { id: 'report', label: 'Overview', built: true },
+  { id: 'assets', label: 'Assets', built: true },
   { id: 'services', label: 'Services', built: false },
   { id: 'topology', label: 'Dependency graph', built: true },
   { id: 'planner', label: 'Maintenance planner', built: false },
@@ -312,6 +317,7 @@ export default function App() {
           {screen === 'report' && (
             <ReportStep facilityId={facility.id} onBack={() => setScreen('topology')} />
           )}
+          {screen === 'assets' && <AssetsStep facilityId={facility.id} />}
           {(screen === 'services' ||
             screen === 'planner' ||
             screen === 'evidence' ||
