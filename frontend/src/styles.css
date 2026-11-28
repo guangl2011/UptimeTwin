@@ -699,3 +699,17 @@ code {
     padding: 1.25rem 1rem 3rem;
   }
 }
+
+.service-detail {
+  margin-bottom: 24px;
+}
+
+.service-detail h4 {
+  margin: 0 0 8px;
+}
+
+.service-detail th {
+  width: 180px;
+  text-align: left;
+  white-space: nowrap;
+}
