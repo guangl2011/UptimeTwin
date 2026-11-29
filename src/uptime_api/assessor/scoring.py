@@ -49,6 +49,7 @@ from uptime_api.assessor.schemas import (
     Finding,
     ServiceAssessment,
     SpofEntry,
+    TierOverrideProvenance,
 )
 from uptime_api.assessor.thermal import assess_thermal, detect_thermal_findings
 from uptime_api.assessor.tiering import tier_service
@@ -529,6 +530,7 @@ def detect_findings(
 def build_report(
     snapshot: GraphSnapshotOut,
     forecaster: ForecastModel | None = None,
+    tier_overrides: dict[str, TierOverrideProvenance] | None = None,
 ) -> AssessmentReport:
     """Analyze one immutable snapshot into the full assessment report.
 
@@ -536,6 +538,12 @@ def build_report(
     Forecasts are computed only when a forecast model is wired in — the
     forecasting feature flag decides (default OFF); they are informational
     estimates and nothing executes on them.
+
+    ``tier_overrides`` maps a service id to its approved override (RDS
+    S-1.2 rule 4): the approver, reason, and original tier ride on the
+    object. The engine only sets the tier it is told to and records the
+    computed classification as a driver line, so the override stays
+    explainable inside the stored report.
     """
     topology = _Topology.build(snapshot)
     assets = analyze_asset_criticality(topology)
@@ -551,6 +559,23 @@ def build_report(
         node = topology.nodes_by_key[service.service_id]
         buffer = exposure.buffer_hours_after_worst_fault if exposure else None
         service.tier = tier_service(topology, node, buffer)
+        override = (tier_overrides or {}).get(service.service_id)
+        if override is not None and override.tier != service.tier.tier:
+            original = service.tier
+            service.tier = original.model_copy(
+                update={
+                    "tier": override.tier,
+                    "drivers": [
+                        f"tier overridden to {override.tier.value} by approved override "
+                        f"(S-1.2 rule 4) — computed tier was {original.tier.value} "
+                        f"(CI={original.ci})",
+                        *original.drivers,
+                    ],
+                    "override": override.model_copy(
+                        update={"original_tier": original.tier}
+                    ),
+                }
+            )
         tier_by_service[service.service_id] = service.tier.tier.value
 
     findings, data_gaps = detect_findings(topology, assets, services)

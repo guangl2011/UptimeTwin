@@ -10,6 +10,8 @@ from uptime_api.assessor import models as assessor_models  # noqa: F401  (regist
 from uptime_api.db import build_engine, build_session_factory, default_database_url
 from uptime_api.forecasting import resolve_forecaster
 from uptime_api.graph.models import Base
+from uptime_api.planner import models as planner_models  # noqa: F401  (registers tables)
+from uptime_api.workorders import models as workorder_models  # noqa: F401  (registers tables)
 
 
 def create_app(

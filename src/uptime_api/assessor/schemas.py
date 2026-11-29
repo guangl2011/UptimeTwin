@@ -69,6 +69,17 @@ class ServiceAssessment(BaseModel):
     thermal: ThermalExposure | None = None
 
 
+class TierOverrideProvenance(BaseModel):
+    """An approved tier override (RDS S-1.2 rule 4): the target tier, who
+    approved it, and why. ``original_tier`` is filled by the engine from
+    the computed classification at application time."""
+
+    tier: ServiceTier
+    approver: str
+    reason: str
+    original_tier: ServiceTier | None = None
+
+
 class TierAssessment(BaseModel):
     """RDS S-1 criticality tier for one service: CI = C x K x T + overrides."""
 
@@ -80,6 +91,8 @@ class TierAssessment(BaseModel):
     life_safety: bool
     sla: bool
     drivers: list[str]
+    # Populated only when an approved override (S-1.2 rule 4) set the tier.
+    override: TierOverrideProvenance | None = None
 
 
 class ThermalExposure(BaseModel):
@@ -165,6 +178,55 @@ class AssessmentSummary(BaseModel):
     id: int
     facility_id: str
     graph_version_no: int
+    created_at: datetime
+
+
+class RiskHistoryPoint(BaseModel):
+    """One stored snapshot's state for one service — read, never recomputed."""
+
+    assessment_id: int
+    created_at: datetime
+    graph_version: int
+    risk_level: RiskLevel
+    criticality_score: int
+    tier: str | None = None
+
+
+class RiskHistorySeries(BaseModel):
+    """Per-service series of stored assessment states."""
+
+    service_id: str
+    name: str
+    points: list[RiskHistoryPoint]
+
+
+class RiskHistoryOut(BaseModel):
+    """Risk history over the requested window, from stored assessments only."""
+
+    facility_id: str
+    days: int
+    series: list[RiskHistorySeries]
+
+
+class TierOverrideIn(BaseModel):
+    """Payload to record an approved tier override (S-1.2 rule 4)."""
+
+    service_id: str = Field(min_length=1, max_length=120)
+    tier: ServiceTier
+    approver: str = Field(min_length=1, max_length=120)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class TierOverrideOut(BaseModel):
+    """One stored override row (history entry)."""
+
+    model_config = {"from_attributes": True}
+
+    id: int
+    service_id: str
+    tier: ServiceTier
+    approver: str
+    reason: str
     created_at: datetime
 
 
