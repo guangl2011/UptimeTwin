@@ -1,7 +1,8 @@
 /**
  * Step 3 — assessment report: run the scanner against the pinned version,
  * then read back the stored report. Every finding renders its evidence
- * citations; data gaps render as gaps, never as bare scores.
+ * citations; data gaps render as gaps, never as bare scores. Fully
+ * translated (EN/CN) via the shared i18n catalog.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -15,6 +16,7 @@ import type {
   ThermalExposure,
 } from '../types'
 import { StatusBadge, statusFromRisk } from '../status'
+import { useLang, type MessageKey } from '../i18n'
 import { CitationList } from './citations'
 import { ErrorNote } from './ErrorNote'
 
@@ -23,12 +25,12 @@ interface Props {
   onBack: () => void
 }
 
-const FINDING_LABELS: Record<Finding['kind'], string> = {
-  single_point_of_failure: 'Single point of failure',
-  missing_redundancy: 'Missing redundancy',
-  unserved_service: 'Unserved service',
-  life_safety_isolation: 'Life-safety isolation',
-  thermal_buffer_short: 'Thermal buffer < response time',
+const FINDING_LABEL_KEYS: Record<Finding['kind'], MessageKey> = {
+  single_point_of_failure: 'finding.single_point_of_failure',
+  missing_redundancy: 'finding.missing_redundancy',
+  unserved_service: 'finding.unserved_service',
+  life_safety_isolation: 'finding.life_safety_isolation',
+  thermal_buffer_short: 'finding.thermal_buffer_short',
 }
 
 function riskClass(riskLevel: string): string {
@@ -37,10 +39,13 @@ function riskClass(riskLevel: string): string {
 
 /** Life-safety marker: a hospital service whose supply must stay isolated. */
 function ServiceName({ service }: { service: ServiceAssessment }) {
+  const { t } = useLang()
   return (
     <>
       <code>{service.service_id}</code>{' '}
-      {service.life_safety && <span className="badge life_safety">life safety</span>}
+      {service.life_safety && (
+        <span className="badge life_safety">{t('badge.lifeSafety')}</span>
+      )}
     </>
   )
 }
@@ -49,21 +54,24 @@ function ServiceName({ service }: { service: ServiceAssessment }) {
  *  `no deficit` = supply covers demand after the worst fault; `—` = no
  *  thermal attributes on the service. Abstains when response time unknown. */
 function ThermalCell({ thermal }: { thermal?: ThermalExposure | null }) {
+  const { t } = useLang()
   if (!thermal) {
     return <span className="muted">—</span>
   }
   const buffer = thermal.buffer_hours_after_worst_fault
   const response = thermal.response_hours
   if (buffer === null) {
-    return <span className="thermal-ok">no deficit</span>
+    return <span className="thermal-ok">{t('thermal.noDeficit')}</span>
   }
   if (response === null) {
-    return <span className="muted">buffer {buffer.toFixed(1)} h (response unscored)</span>
+    return (
+      <span className="muted">{t('thermal.bufferUnscored', { h: buffer.toFixed(1) })}</span>
+    )
   }
   const tight = buffer < response
   return (
     <span className={tight ? 'thermal-tight' : 'thermal-ok'}>
-      {buffer.toFixed(1)} h vs {response} h response
+      {t('thermal.vsResponse', { b: buffer.toFixed(1), r: response })}
     </span>
   )
 }
@@ -71,24 +79,22 @@ function ThermalCell({ thermal }: { thermal?: ThermalExposure | null }) {
 /** Forecasts are informational estimates with uncertainty bounds — the flag
  *  exists so the module can be evaluated; nothing executes on these values. */
 function Forecasts({ forecasts }: { forecasts: RiskForecast[] }) {
+  const { t } = useLang()
   if (forecasts.length === 0) {
     return null
   }
   return (
     <>
-      <h3>Risk forecasts (WP2, feature-flagged)</h3>
-      <p className="note">
-        Informational estimates with uncertainty bounds — reported, not gated, and
-        nothing in the system acts on them. No equipment control exists in this product.
-      </p>
+      <h3>{t('forecasts.title')}</h3>
+      <p className="note">{t('forecasts.note')}</p>
       <table>
         <thead>
           <tr>
-            <th>Asset</th>
-            <th>p(fault, {forecasts[0].horizon_days}d)</th>
-            <th>95% band</th>
-            <th>Redundancy</th>
-            <th>Basis</th>
+            <th>{t('th.asset')}</th>
+            <th>{t('forecasts.pFault', { d: forecasts[0].horizon_days })}</th>
+            <th>{t('forecasts.band')}</th>
+            <th>{t('th.redundancy')}</th>
+            <th>{t('th.basis')}</th>
           </tr>
         </thead>
         <tbody>
@@ -99,7 +105,7 @@ function Forecasts({ forecasts }: { forecasts: RiskForecast[] }) {
               </td>
               {forecast.status === 'abstained' ? (
                 <td colSpan={2} className="note">
-                  abstained — {forecast.abstention_reason}
+                  {t('forecasts.abstained', { reason: forecast.abstention_reason ?? '—' })}
                 </td>
               ) : (
                 <>
@@ -120,6 +126,7 @@ function Forecasts({ forecasts }: { forecasts: RiskForecast[] }) {
 }
 
 function ReportView({ report }: { report: AssessmentReport }) {
+  const { t } = useLang()
   // Spec §4.1: the headline ranks Tier C services. Pre-v1.2 reports carry no
   // tier — fall back to all assessed services, labeled honestly.
   const tiered = report.services.every((service) => service.tier)
@@ -184,58 +191,62 @@ function ReportView({ report }: { report: AssessmentReport }) {
         <h2>
           {attention.length === 0
             ? tiered
-              ? 'All Tier C services within tolerance'
-              : 'All services within tolerance'
-            : `${attention.length} ${tiered ? 'Tier C ' : ''}services need attention`}
+              ? t('report.heroAllTierC')
+              : t('report.heroAll')
+            : tiered
+              ? t('report.heroAttentionTier', { n: attention.length })
+              : t('report.heroAttentionPlain', { n: attention.length })}
         </h2>
         <p className="lede">
           {topFinding !== null
-            ? `Top issue: ${topFinding.title}.`
-            : 'No findings — every service tolerates a first fault.'}{' '}
-          Pinned to graph version <strong>v{report.graph_version}</strong> —
-          this report is stored and reproducible byte-for-byte. States come from
-          the deterministic assessment; 72 h probabilistic risk (90% intervals)
-          needs the forecasting module, which is off by default.
+            ? t('report.topIssue', { title: topFinding.title })
+            : t('report.noFindings')}{' '}
+          {t('report.pinned', { n: report.graph_version })}
         </p>
         <p className="freshness">
-          Recomputed {report.evidence_window?.to ?? '—'} · model RDS v1.2
+          {t('report.recomputed', {
+            ts: report.evidence_window?.to ?? '—',
+          })}
         </p>
       </div>
 
       <div className="stat-cards">
         <div className="stat-card">
-          <p className="stat-label">Critical services elevated</p>
+          <p className="stat-label">{t('report.statElevated')}</p>
           <div className="stat-value">
             {attention.length}
             <small> / {tierC.length}</small>
           </div>
           <p className="stat-note">
-            {tiered ? 'Tier C services, deterministic state' : 'assessed services'}
+            {tiered ? t('report.statTierCNote') : t('report.statAssessedNote')}
             {gapServices.length > 0
-              ? ` · ${gapServices.length} with data gaps`
-              : ' · no data gaps'}
+              ? ` · ${t('report.withGaps', { n: gapServices.length })}`
+              : ` · ${t('report.noGaps')}`}
           </p>
         </div>
         <div className="stat-card">
-          <p className="stat-label">Lowest redundancy now</p>
+          <p className="stat-label">{t('report.statLowest')}</p>
           <div className="stat-value">
             {lowest === null ? (
-              'design'
+              t('report.statDesign')
             ) : (
               <>
                 {lowest.redundancy}
-                <small> → first fault interrupts</small>
+                <small> {t('report.statInterrupts')}</small>
               </>
             )}
           </div>
           <p className="stat-note">
             {lowest === null
-              ? 'all first faults tolerated'
-              : `${lowest.service_id} — ${lowest.single_points_of_failure.length} SPOF(s)`}
+              ? t('report.allTolerated')
+              : t('report.spofNote', {
+                  id: lowest.service_id,
+                  n: lowest.single_points_of_failure.length,
+                })}
           </p>
         </div>
         <div className="stat-card">
-          <p className="stat-label">Shortest time to loss</p>
+          <p className="stat-label">{t('report.statTimeToLoss')}</p>
           <div className="stat-value">
             {tightest === null
               ? '—'
@@ -243,35 +254,38 @@ function ReportView({ report }: { report: AssessmentReport }) {
           </div>
           <p className="stat-note">
             {tightest === null
-              ? 'no thermal buffers on this site'
-              : `${tightest.service_id} · thermal buffer vs ${
-                  tightest.thermal?.response_hours ?? '?'
-                } h response · p10 forecasting off`}
+              ? t('report.noThermal')
+              : t('report.thermalNote', {
+                  id: tightest.service_id,
+                  r: tightest.thermal?.response_hours ?? '?',
+                })}
           </p>
         </div>
         <div className="stat-card">
-          <p className="stat-label">Evidence coverage</p>
+          <p className="stat-label">{t('report.statEvidence')}</p>
           <div className="stat-value">
             {tierC.length === 0
               ? '—'
               : `${Math.round((withEvidence.length / tierC.length) * 100)}%`}
           </div>
           <p className="stat-note">
-            Tier C services with ≥ 1 evidence citation ({withEvidence.length}/
-            {tierC.length}) · RDS S-2.3 gate rate not yet computed
+            {t('report.evidenceNote', {
+              a: withEvidence.length,
+              b: tierC.length,
+            })}
           </p>
         </div>
       </div>
 
-      <h3>Findings (ranked)</h3>
+      <h3>{t('report.findingsTitle')}</h3>
       {report.findings.length === 0 ? (
-        <p className="empty">No findings — every service tolerates a first fault.</p>
+        <p className="empty">{t('report.noFindings')}</p>
       ) : (
         <ol className="findings">
           {report.findings.map((finding) => (
             <li key={`${finding.kind}-${finding.subject}`}>
               <span className={`badge ${finding.kind}`}>
-                {FINDING_LABELS[finding.kind]}
+                {t(FINDING_LABEL_KEYS[finding.kind])}
               </span>{' '}
               <strong>{finding.title}</strong>
               <p>{finding.detail}</p>
@@ -281,18 +295,18 @@ function ReportView({ report }: { report: AssessmentReport }) {
         </ol>
       )}
 
-      <h3>Service risk table</h3>
+      <h3>{t('report.tableTitle')}</h3>
       <table>
         <thead>
           <tr>
-            <th>Service</th>
-            <th>Tier</th>
-            <th>Redundancy</th>
-            <th>State</th>
-            <th>Criticality</th>
-            <th>Thermal buffer</th>
-            <th>First fault</th>
-            <th>SPOFs</th>
+            <th>{t('th.service')}</th>
+            <th>{t('th.tier')}</th>
+            <th>{t('th.redundancy')}</th>
+            <th>{t('th.state')}</th>
+            <th>{t('th.criticality')}</th>
+            <th>{t('th.thermalBuffer')}</th>
+            <th>{t('th.firstFault')}</th>
+            <th>{t('th.spofs')}</th>
           </tr>
         </thead>
         <tbody>
@@ -327,7 +341,11 @@ function ReportView({ report }: { report: AssessmentReport }) {
               <td>
                 <ThermalCell thermal={service.thermal} />
               </td>
-              <td>{service.exposure.first_fault_tolerated ? 'tolerated' : 'interrupts'}</td>
+              <td>
+                {service.exposure.first_fault_tolerated
+                  ? t('services.tolerated')
+                  : t('workorders.interrupts')}
+              </td>
               <td>
                 {service.single_points_of_failure.length === 0
                   ? '—'
@@ -340,60 +358,61 @@ function ReportView({ report }: { report: AssessmentReport }) {
 
       {selected !== null && (
         <div className="why-rank">
-          <h3>Why this rank — {selected.name}</h3>
+          <h3>{t('report.whyTitle', { name: selected.name })}</h3>
           <p>
-            Criticality {selected.criticality.score} ({selected.criticality.risk_level}){' '}
-            from: {selected.criticality.drivers.join('; ')}.{' '}
-            {selected.exposure.first_fault_tolerated
-              ? 'A first fault is tolerated'
-              : 'A first fault interrupts this service'}
+            {t('report.whyCriticality', {
+              score: selected.criticality.score,
+              level: selected.criticality.risk_level,
+              drivers: selected.criticality.drivers.join('; '),
+              tolerance: selected.exposure.first_fault_tolerated
+                ? t('report.tolerated')
+                : t('report.interrupts'),
+            })}
             {selected.exposure.concurrent_faults_tolerated > 0
-              ? `, and ${selected.exposure.concurrent_faults_tolerated} further concurrent fault(s) beyond the first remain tolerated.`
-              : ' with no tolerance beyond the first fault.'}
+              ? t('report.concurrentTail', {
+                  n: selected.exposure.concurrent_faults_tolerated,
+                })
+              : t('report.noConcurrentTail')}
           </p>
           {selected.single_points_of_failure.length > 0 && (
             <p>
-              Single points of failure:{' '}
-              {selected.single_points_of_failure
-                .map((spof) => `${spof.asset_id} (${spof.reason})`)
-                .join(', ')}
-              .
+              {t('report.whySpofs', {
+                list: selected.single_points_of_failure
+                  .map((spof) => `${spof.asset_id} (${spof.reason})`)
+                  .join(', '),
+              })}
             </p>
           )}
           {selected.thermal && (
             <p>
-              Thermal buffer after worst fault:{' '}
-              {selected.thermal.buffer_hours_after_worst_fault === null
-                ? 'no deficit'
-                : `${selected.thermal.buffer_hours_after_worst_fault.toFixed(1)} h${
-                    selected.thermal.response_hours !== null
-                      ? ` vs ${selected.thermal.response_hours} h response`
-                      : ' (response unscored)'
-                  }`}
-              .
+              {t('report.whyThermal', {
+                value:
+                  selected.thermal.buffer_hours_after_worst_fault === null
+                    ? t('thermal.noDeficit')
+                    : `${selected.thermal.buffer_hours_after_worst_fault.toFixed(1)} h${
+                        selected.thermal.response_hours !== null
+                          ? ` ${t('services.vsResponse', { r: selected.thermal.response_hours })}`
+                          : ` ${t('services.responseUnknown')}`
+                      }`,
+              })}
             </p>
           )}
           {selected.data_gaps.length > 0 && (
-            <p>
-              Data gaps (shown as gaps, never guessed): {selected.data_gaps.join('; ')}.
-            </p>
+            <p>{t('report.whyGaps', { gaps: selected.data_gaps.join('; ') })}</p>
           )}
-          <p className="note">
-            Model status: deterministic RDS v1.2 assessment · probabilistic 72 h
-            risk abstains (forecasting module off).
-          </p>
+          <p className="note">{t('report.modelStatus')}</p>
           <CitationList citations={selected.evidence} />
         </div>
       )}
 
-      <h3>Assets</h3>
+      <h3>{t('report.assetsTitle')}</h3>
       <table>
         <thead>
           <tr>
-            <th>Asset</th>
-            <th>Score</th>
-            <th>Exposes</th>
-            <th>Absorbed</th>
+            <th>{t('th.asset')}</th>
+            <th>{t('th.score')}</th>
+            <th>{t('th.exposes')}</th>
+            <th>{t('th.absorbed')}</th>
           </tr>
         </thead>
         <tbody>
@@ -415,9 +434,9 @@ function ReportView({ report }: { report: AssessmentReport }) {
         </tbody>
       </table>
 
-      <h3>Data gaps</h3>
+      <h3>{t('report.gapsTitle')}</h3>
       {report.data_gaps.length === 0 ? (
-        <p className="empty">None.</p>
+        <p className="empty">{t('report.gapsNone')}</p>
       ) : (
         <ul>
           {report.data_gaps.map((gap) => (
@@ -427,7 +446,7 @@ function ReportView({ report }: { report: AssessmentReport }) {
       )}
       {report.open_questions.length > 0 && (
         <>
-          <h3>Open questions</h3>
+          <h3>{t('report.questionsTitle')}</h3>
           <ul>
             {report.open_questions.map((question) => (
               <li key={question}>{question}</li>
@@ -438,16 +457,13 @@ function ReportView({ report }: { report: AssessmentReport }) {
 
       <Forecasts forecasts={report.forecasts} />
 
-      <p className="note mode-notice">
-        Shadow mode: outputs are logged and timestamped for validation before
-        events. No notifications go to operations and no confirm actions are
-        available — this product has zero control authority over equipment.
-      </p>
+      <p className="note mode-notice">{t('report.shadowNotice')}</p>
     </div>
   )
 }
 
 export function ReportStep({ facilityId, onBack }: Props) {
+  const { t } = useLang()
   const [report, setReport] = useState<AssessmentReport | null>(null)
   const [history, setHistory] = useState<AssessmentSummary[]>([])
   const [running, setRunning] = useState(false)
@@ -491,10 +507,10 @@ export function ReportStep({ facilityId, onBack }: Props) {
 
   return (
     <section>
-      <h2>Assessment report</h2>
+      <h2>{t('report.title')}</h2>
       <div className="actions">
         <button type="button" onClick={onBack}>
-          Back to topology
+          {t('report.back')}
         </button>
         <button
           type="button"
@@ -502,20 +518,18 @@ export function ReportStep({ facilityId, onBack }: Props) {
           disabled={running}
           onClick={() => void run()}
         >
-          {running ? 'Assessing…' : 'Run new assessment'}
+          {running ? t('action.assessing') : t('action.run')}
         </button>
       </div>
       <ErrorNote message={error} />
 
-      {loading && <p className="loading">Loading assessment history…</p>}
+      {loading && <p className="loading">{t('report.loadingHistory')}</p>}
       {!loading && history.length === 0 && report === null && (
-        <p className="empty">
-          No assessments yet. Commit a topology version, then run the first assessment.
-        </p>
+        <p className="empty">{t('report.noneYet')}</p>
       )}
       {!loading && history.length > 0 && (
         <div className="history">
-          <h3>Stored assessments</h3>
+          <h3>{t('report.stored')}</h3>
           <ul>
             {history.map((summary) => (
               <li key={summary.id}>

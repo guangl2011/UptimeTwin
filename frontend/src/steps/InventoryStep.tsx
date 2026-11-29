@@ -7,6 +7,7 @@
 import { useState } from 'react'
 import { ApiError, importInventory, previewInventory } from '../api'
 import type { Facility, InventoryPreview, UnresolvedRow } from '../types'
+import { useLang } from '../i18n'
 import { ErrorNote } from './ErrorNote'
 
 type ImportOutcome = { versionNo: number; nodesCreated: number; unresolved: UnresolvedRow[] }
@@ -23,6 +24,7 @@ function readFile(file: File): Promise<string> {
 }
 
 export function InventoryStep({ facility, hasVersions, onImported, onSkipToTopology }: Props) {
+  const { t } = useLang()
   const [content, setContent] = useState('')
   const [filename, setFilename] = useState('inventory.csv')
   const [preview, setPreview] = useState<InventoryPreview | null>(null)
@@ -32,13 +34,10 @@ export function InventoryStep({ facility, hasVersions, onImported, onSkipToTopol
   if (hasVersions) {
     return (
       <section>
-        <h2>Inventory</h2>
-        <p>
-          {facility.name} already has a committed graph version. Imports never overwrite
-          topology — continue to topology review instead.
-        </p>
+        <h2>{t('inventory.title', { name: facility.name })}</h2>
+        <p>{t('inventory.hasVersion', { name: facility.name })}</p>
         <button type="button" onClick={onSkipToTopology}>
-          Go to topology review
+          {t('inventory.goTopology')}
         </button>
       </section>
     )
@@ -52,7 +51,7 @@ export function InventoryStep({ facility, hasVersions, onImported, onSkipToTopol
     try {
       setContent(await readFile(file))
     } catch (cause) {
-      setError(`could not read ${file.name}: ${String(cause)}`)
+      setError(t('inventory.readFailed', { name: file.name, error: String(cause) }))
     }
   }
 
@@ -88,13 +87,10 @@ export function InventoryStep({ facility, hasVersions, onImported, onSkipToTopol
 
   return (
     <section>
-      <h2>Inventory — {facility.name}</h2>
-      <p>
-        Paste or upload an equipment inventory (CSV or JSON). The parse is a dry run —
-        nothing is committed until you import, and ambiguous rows are flagged, never guessed.
-      </p>
+      <h2>{t('inventory.title', { name: facility.name })}</h2>
+      <p>{t('inventory.intro')}</p>
       <label className="file-label">
-        Upload file
+        {t('inventory.upload')}
         <input
           type="file"
           accept=".csv,.json,text/csv,application/json"
@@ -113,7 +109,7 @@ export function InventoryStep({ facility, hasVersions, onImported, onSkipToTopol
           disabled={content.trim() === '' || busy !== null}
           onClick={() => void runPreview()}
         >
-          {busy === 'preview' ? 'Parsing…' : 'Preview parse'}
+          {busy === 'preview' ? t('inventory.parsing') : t('inventory.preview')}
         </button>
         <button
           type="button"
@@ -123,7 +119,7 @@ export function InventoryStep({ facility, hasVersions, onImported, onSkipToTopol
           }
           onClick={() => void runImport()}
         >
-          {busy === 'import' ? 'Importing…' : `Import as version 1`}
+          {busy === 'import' ? t('inventory.importing') : t('inventory.import')}
         </button>
       </div>
       <ErrorNote message={error} />
@@ -133,23 +129,24 @@ export function InventoryStep({ facility, hasVersions, onImported, onSkipToTopol
 }
 
 function PreviewTable({ preview }: { preview: InventoryPreview }) {
+  const { t } = useLang()
   const empty = preview.parseable_nodes === 0 && preview.unresolved.length === 0
   return (
     <div className="preview">
-      <h3>Preview of {preview.filename}</h3>
-      {empty && <p className="empty">No rows found in this file.</p>}
+      <h3>{t('inventory.previewTitle', { name: preview.filename })}</h3>
+      {empty && <p className="empty">{t('inventory.noRows')}</p>}
       <p>
-        {preview.parseable_nodes} parseable row(s)
+        {t('inventory.parseable', { n: preview.parseable_nodes })}
         {preview.unresolved.length > 0 &&
-          `, ${preview.unresolved.length} need attention below`}
+          `, ${t('inventory.needAttention', { n: preview.unresolved.length })}`}
       </p>
       {preview.unresolved.length > 0 && (
         <table>
           <thead>
             <tr>
-              <th>Row</th>
-              <th>Reason</th>
-              <th>Detail</th>
+              <th>{t('inventory.thRow')}</th>
+              <th>{t('inventory.thReason')}</th>
+              <th>{t('inventory.thDetail')}</th>
             </tr>
           </thead>
           <tbody>

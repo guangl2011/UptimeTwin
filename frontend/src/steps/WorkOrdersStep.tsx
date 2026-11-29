@@ -1,18 +1,20 @@
 /**
  * Work orders · InsmartFix screen (Operator Dashboard spec §4.8). The
  * work-order pipeline (drafts, confirmations, InsmartFix status sync,
- * structured close-out) is not built yet — this backend has no work-order
- * store and the product runs in shadow mode with zero control authority, so
- * this screen shows no orders. It does show the real redundancy constraints
- * that future work orders will carry as start conditions.
+ * structured close-out) is not wired to this frontend yet — the backend
+ * lifecycle exists, but this screen still shows no orders. It does show the
+ * real redundancy constraints that future work orders will carry as start
+ * conditions.
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, getAssessment, listAssessments } from '../api'
 import type { AssessmentReport } from '../types'
+import { useLang } from '../i18n'
 import { ErrorNote } from './ErrorNote'
 
 export function WorkOrdersStep({ facilityId }: { facilityId: string }) {
+  const { t } = useLang()
   const [report, setReport] = useState<AssessmentReport | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -50,39 +52,28 @@ export function WorkOrdersStep({ facilityId }: { facilityId: string }) {
 
   return (
     <section>
-      <h2>Work orders · InsmartFix</h2>
-      <p className="note">
-        No work orders exist yet, and none are created automatically: the
-        work-order pipeline (drafts → awaiting confirmation → confirmed → in
-        progress → closed, with InsmartFix status sync and structured
-        close-out that feeds the learning loop) is part of the live-mode
-        integration and is not built yet. In shadow mode nothing executes and
-        this product has zero control authority — drafts would only ever be
-        proposals an engineer confirms.
-      </p>
+      <h2>{t('workorders.title')}</h2>
+      <p className="note">{t('workorders.note')}</p>
       <div className="actions">
         <button type="button" onClick={() => void loadLatest()}>
-          Reload
+          {t('action.reload')}
         </button>
       </div>
       <ErrorNote message={error} onRetry={loadLatest} />
-      {loading && <p className="loading">Loading latest assessment…</p>}
+      {loading && <p className="loading">{t('state.loading')}</p>}
       {!loading && report !== null && (
         <>
-          <h3>Constraints future work orders will carry</h3>
+          <h3>{t('workorders.constraintsTitle')}</h3>
           <p className="note">
-            From assessment of graph version <strong>v{report.graph_version}</strong> —
-            the redundancy conditions any maintenance work order must satisfy
-            before starting (RDS S-5.1 pauses orders when a constraint is no
-            longer met).
+            {t('workorders.constraintsNote', { n: report.graph_version })}
           </p>
-          <h4>Single points of failure</h4>
+          <h4>{t('workorders.spofTitle')}</h4>
           <table>
             <thead>
               <tr>
-                <th>Asset</th>
-                <th>Why it is a SPOF</th>
-                <th>Risks to service</th>
+                <th>{t('th.asset')}</th>
+                <th>{t('workorders.thWhySpof')}</th>
+                <th>{t('workorders.thRisksTo')}</th>
               </tr>
             </thead>
             <tbody>
@@ -100,19 +91,19 @@ export function WorkOrdersStep({ facilityId }: { facilityId: string }) {
               {spofRows.length === 0 && (
                 <tr>
                   <td colSpan={3}>
-                    <span className="empty">No single points of failure in the current assessment.</span>
+                    <span className="empty">{t('workorders.noSpofs')}</span>
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
-          <h4>Services with no tolerance beyond the first fault</h4>
+          <h4>{t('workorders.noToleranceTitle')}</h4>
           <table>
             <thead>
               <tr>
-                <th>Service</th>
-                <th>First fault</th>
-                <th>Margin beyond the first</th>
+                <th>{t('th.service')}</th>
+                <th>{t('workorders.thFirstFault')}</th>
+                <th>{t('workorders.thMargin')}</th>
               </tr>
             </thead>
             <tbody>
@@ -123,23 +114,19 @@ export function WorkOrdersStep({ facilityId }: { facilityId: string }) {
                     <td>
                       <code>{service.service_id}</code> {service.name}
                     </td>
-                    <td>interrupts the service</td>
+                    <td>{t('workorders.interrupts')}</td>
                     <td>
                       {service.exposure.concurrent_faults_tolerated > 0
-                        ? `${service.exposure.concurrent_faults_tolerated} further fault(s)`
-                        : 'none'}
+                        ? t('workorders.furtherFaults', {
+                            n: service.exposure.concurrent_faults_tolerated,
+                          })
+                        : t('workorders.noneRemaining')}
                     </td>
                   </tr>
                 ))}
             </tbody>
           </table>
-          <p className="note">
-            Not available yet (never simulated): draft orders, approval
-            workflow, InsmartFix status columns, pause-and-resume banners with
-            re-simulation, and structured close-out (finding codes, parts,
-            actual MTTR). These arrive with the live-mode InsmartFix
-            integration (R2/R3 in the release plan).
-          </p>
+          <p className="note">{t('workorders.unavailable')}</p>
         </>
       )}
     </section>

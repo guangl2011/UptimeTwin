@@ -713,3 +713,58 @@ code {
   text-align: left;
   white-space: nowrap;
 }
+
+/* ---- Sidebar footer: user panel + settings panel ---- */
+
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.footer-panel-wrap {
+  position: relative;
+}
+
+.footer-panel {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 0.6rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.panel-heading {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--faint);
+}
+
+.panel-current {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.panel-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.panel-form .inline {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.panel-form .inline input {
+  flex: 1;
+  min-width: 0;
+}
+

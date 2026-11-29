@@ -1,16 +1,17 @@
 /**
  * Maintenance planner screen (Operator Dashboard spec §4.5). The planner
  * backend (plan cards, do(a) intervention simulation, feasibility checks,
- * work-order creation) is not built yet — this screen never fabricates plan
- * comparisons. What it does show is the real readiness data the planner will
- * consume: per-service time-to-loss inputs (thermal buffer vs response) and
- * the redundancy constraints any plan must respect.
+ * work-order creation) is not wired to this frontend yet — this screen never
+ * fabricates plan comparisons. What it shows is the real readiness data the
+ * planner will consume: per-service time-to-loss inputs (thermal buffer vs
+ * response) and the redundancy constraints any plan must respect.
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, getAssessment, listAssessments } from '../api'
 import type { AssessmentReport } from '../types'
 import { StatusBadge, statusFromRisk } from '../status'
+import { useLang } from '../i18n'
 import { ErrorNote } from './ErrorNote'
 
 function BufferCell({
@@ -20,22 +21,20 @@ function BufferCell({
   bufferHours: number | null
   responseHours: number | null
 }) {
-  if (bufferHours === null) return <span className="thermal-ok">no deficit</span>
+  const { t } = useLang()
+  if (bufferHours === null) return <span className="thermal-ok">{t('planner.noDeficit')}</span>
   if (responseHours === null) {
-    return (
-      <span title="response time unknown — margin cannot be scored">
-        ■ abstained
-      </span>
-    )
+    return <span title={t('planner.abstainedTitle')}>■ {t('planner.abstained')}</span>
   }
   return bufferHours < responseHours ? (
-    <span className="thermal-tight">{bufferHours.toFixed(2)} h &lt; {responseHours} h response</span>
+    <span className="thermal-tight">{t('planner.bufferTight', { b: bufferHours.toFixed(2), r: responseHours })}</span>
   ) : (
-    <span className="thermal-ok">{bufferHours.toFixed(2)} h ≥ {responseHours} h response</span>
+    <span className="thermal-ok">{t('planner.bufferOk', { b: bufferHours.toFixed(2), r: responseHours })}</span>
   )
 }
 
 export function PlannerStep({ facilityId }: { facilityId: string }) {
+  const { t } = useLang()
   const [report, setReport] = useState<AssessmentReport | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -75,38 +74,24 @@ export function PlannerStep({ facilityId }: { facilityId: string }) {
 
   return (
     <section>
-      <h2>Maintenance planner</h2>
-      <p className="note">
-        The planner itself — plan cards, do(a) intervention simulation,
-        expected-loss comparison, parts and technician feasibility, work-order
-        creation — requires the M3-C planner module, which is not wired to this
-        backend yet. Plans are never issued automatically; nothing here runs
-        equipment (shadow mode, zero control authority). Below is the real
-        planning-readiness data the planner will consume when it lands.
-      </p>
+      <h2>{t('planner.title')}</h2>
+      <p className="note">{t('planner.note')}</p>
       <ErrorNote message={error} onRetry={loadLatest} />
-      {loading && <p className="loading">Loading latest assessment…</p>}
+      {loading && <p className="loading">{t('state.loading')}</p>}
       {!loading && report === null && (
-        <p className="empty">No assessments yet — run one from Overview first.</p>
+        <p className="empty">{t('state.noAssessments')}</p>
       )}
       {report !== null && (
         <>
-          <h3>Time-to-loss inputs (deterministic)</h3>
-          <p className="note">
-            Thermal buffer after the worst fault against the response target.
-            Where buffer &lt; response, any maintenance window touching the
-            serving chain eats an already-negative margin — the constraint the
-            future planner will flag first. Probabilistic risk curves over the
-            horizon (the spec’s 90% bands) need the default-off forecasting
-            module.
-          </p>
+          <h3>{t('planner.timeToLossTitle')}</h3>
+          <p className="note">{t('planner.timeToLossNote')}</p>
           <table>
             <thead>
               <tr>
-                <th>Service</th>
-                <th>State</th>
-                <th>Buffer vs response</th>
-                <th>Ride-through</th>
+                <th>{t('th.service')}</th>
+                <th>{t('th.state')}</th>
+                <th>{t('planner.thBuffer')}</th>
+                <th>{t('planner.thRideThrough')}</th>
               </tr>
             </thead>
             <tbody>
@@ -130,34 +115,29 @@ export function PlannerStep({ facilityId }: { facilityId: string }) {
                     {service.thermal?.ride_through_min === null ||
                     service.thermal?.ride_through_min === undefined
                       ? '—'
-                      : `${service.thermal.ride_through_min} min`}
+                      : t('planner.rideThrough', { n: service.thermal.ride_through_min })}
                   </td>
                 </tr>
               ))}
               {(tight ?? []).length === 0 && (
                 <tr>
                   <td colSpan={4}>
-                    <span className="empty">No thermal buffers recorded on this site.</span>
+                    <span className="empty">{t('planner.noThermalSite')}</span>
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
 
-          <h3>Redundancy constraints a plan must respect</h3>
-          <p className="note">
-            Services that already lose their first fault, or that hang on a
-            single point of failure. Work orders in the future planner will
-            carry these as start conditions (e.g. “start only if the CDU group
-            has ≥ 5 available”).
-          </p>
+          <h3>{t('planner.constraintsTitle')}</h3>
+          <p className="note">{t('planner.constraintsNote')}</p>
           <table>
             <thead>
               <tr>
-                <th>Service</th>
-                <th>First fault</th>
-                <th>Concurrent margin</th>
-                <th>SPOFs</th>
+                <th>{t('th.service')}</th>
+                <th>{t('th.firstFault')}</th>
+                <th>{t('planner.thConcurrent')}</th>
+                <th>{t('th.spofs')}</th>
               </tr>
             </thead>
             <tbody>
@@ -167,12 +147,14 @@ export function PlannerStep({ facilityId }: { facilityId: string }) {
                     <code>{service.service_id}</code> {service.name}
                   </td>
                   <td>
-                    {service.exposure.first_fault_tolerated ? 'tolerated' : 'interrupts'}
+                    {service.exposure.first_fault_tolerated
+                      ? t('services.tolerated')
+                      : t('services.notTolerated')}
                   </td>
                   <td>
                     {service.exposure.concurrent_faults_tolerated > 0
-                      ? `${service.exposure.concurrent_faults_tolerated} fault(s) beyond the first`
-                      : 'none beyond the first'}
+                      ? t('planner.beyondFirst', { n: service.exposure.concurrent_faults_tolerated })
+                      : t('planner.noneBeyondFirst')}
                   </td>
                   <td>
                     {service.single_points_of_failure.length === 0
@@ -186,21 +168,14 @@ export function PlannerStep({ facilityId }: { facilityId: string }) {
               {(constrained ?? []).length === 0 && (
                 <tr>
                   <td colSpan={4}>
-                    <span className="empty">No redundancy-constrained services.</span>
+                    <span className="empty">{t('planner.noConstrained')}</span>
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
 
-          <p className="note">
-            Not available yet (never simulated): plan cards with peak risk and
-            expected 7-day loss, per-plan risk curves, parts/technician
-            feasibility via InsmartFix <code>/resources</code>, tenant-calendar
-            conflict checks, work-order preview, and the confirm-and-create
-            action. The planner lands with the M3-C release; portfolio-level
-            planning follows in R3.
-          </p>
+          <p className="note">{t('planner.unavailable')}</p>
         </>
       )}
     </section>

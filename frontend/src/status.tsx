@@ -8,17 +8,22 @@
  */
 
 import type { RiskLevel } from './types'
+import { useLang, type MessageKey } from './i18n'
 
 export type StatusState = 'elevated' | 'watch' | 'normal' | 'abstained'
 
-const STATE_META: Record<
-  StatusState,
-  { label: string; shape: string }
-> = {
-  elevated: { label: 'Elevated', shape: '▲' },
-  watch: { label: 'Watch', shape: '◆' },
-  normal: { label: 'Normal', shape: '●' },
-  abstained: { label: 'Abstained', shape: '■' },
+const STATE_SHAPES: Record<StatusState, string> = {
+  elevated: '▲',
+  watch: '◆',
+  normal: '●',
+  abstained: '■',
+}
+
+const STATE_LABEL_KEYS: Record<StatusState, MessageKey> = {
+  elevated: 'status.elevated',
+  watch: 'status.watch',
+  normal: 'status.normal',
+  abstained: 'status.abstained',
 }
 
 export function StatusBadge({
@@ -28,13 +33,13 @@ export function StatusBadge({
   state: StatusState
   shapeOnly?: boolean
 }) {
-  const meta = STATE_META[state]
+  const { t } = useLang()
   return (
     <span className={`status-badge status-${state}`}>
       <span className="status-shape" aria-hidden="true">
-        {meta.shape}
+        {STATE_SHAPES[state]}
       </span>
-      {!shapeOnly && meta.label}
+      {!shapeOnly && t(STATE_LABEL_KEYS[state])}
     </span>
   )
 }

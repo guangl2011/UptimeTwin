@@ -149,3 +149,21 @@ export async function getAssessment(
     `/facilities/${facilityId}/assessments/${assessmentId}`,
   )
 }
+
+export interface UserRecord {
+  id: number
+  name: string
+  role: string | null
+  created_at: string
+}
+
+export async function listUsers(): Promise<UserRecord[]> {
+  return request<UserRecord[]>('/users')
+}
+
+export async function createUser(payload: {
+  name: string
+  role: string | null
+}): Promise<UserRecord> {
+  return request<UserRecord>('/users', jsonInit('POST', payload))
+}
