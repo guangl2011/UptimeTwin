@@ -1,140 +1,165 @@
 /**
  * Services screen (Operator Dashboard spec §4.3): every assessed service with
  * its RDS S-1 tier and C/K/T breakdown, redundancy design and current
- * margin, thermal service variable, and evidence. Risk history over 30 days
- * and tier-override history are not in this backend yet and are labeled as
- * unavailable — never simulated.
+ * margin, thermal service variable, and evidence. Risk history and
+ * tier-override history are live on the backend; rendering those histories
+ * here is the next integration step and is labeled as such — never simulated.
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, getAssessment, listAssessments } from '../api'
 import type { AssessmentReport, ServiceAssessment, ThermalExposure } from '../types'
 import { StatusBadge, statusFromRisk } from '../status'
+import { useLang } from '../i18n'
 import { CitationList } from './citations'
 import { ErrorNote } from './ErrorNote'
 
 function ServiceVariable({ thermal }: { thermal: ThermalExposure | null | undefined }) {
+  const { t } = useLang()
   if (!thermal || (thermal.temp_limit_c === null && thermal.temp_now_c === null)) {
     return (
       <>
-        — <span className="muted">(service variable not recorded)</span>
+        — <span className="muted">{t('services.variableNotRecorded')}</span>
       </>
     )
   }
   return (
     <>
-      {thermal.temp_now_c === null ? 'unknown now' : `${thermal.temp_now_c} °C now`}
-      {thermal.temp_limit_c !== null && <> · limit ≤ {thermal.temp_limit_c} °C</>}
+      {thermal.temp_now_c === null
+        ? t('services.variableUnknownNow')
+        : t('services.variableNow', { t: thermal.temp_now_c })}
+      {thermal.temp_limit_c !== null && (
+        <> · {t('services.variableLimit', { t: thermal.temp_limit_c })}</>
+      )}
     </>
   )
 }
 
 function ServiceDetail({ service }: { service: ServiceAssessment }) {
+  const { t } = useLang()
   const tier = service.tier
   return (
     <section className="service-detail">
       <h4>
         <code>{service.service_id}</code> {service.name}
-        {service.life_safety && <span className="badge life_safety">life safety</span>}
+        {service.life_safety && (
+          <span className="badge life_safety">{t('badge.lifeSafety')}</span>
+        )}
       </h4>
       <table>
         <tbody>
           <tr>
-            <th>State</th>
+            <th>{t('services.thState')}</th>
             <td>
               <StatusBadge state={statusFromRisk(service.criticality.risk_level)} />{' '}
-              criticality {service.criticality.score} — {service.criticality.drivers.join('; ')}
+              {t('services.criticalityLine', {
+                score: service.criticality.score,
+                drivers: service.criticality.drivers.join('; '),
+              })}
             </td>
           </tr>
           <tr>
-            <th>Tier (RDS S-1)</th>
+            <th>{t('services.thTier')}</th>
             <td>
               {tier ? (
                 <>
-                  <span className={`badge tier tier-${tier.tier}`}>{tier.tier}</span> CI {tier.ci} =
-                  C {tier.consequence} × K {tier.coupling} × T {tier.time_dim}
-                  {tier.life_safety && <> · life-safety attribute</>}
+                  <span className={`badge tier tier-${tier.tier}`}>{tier.tier}</span>{' '}
+                  {t('services.ciLine', {
+                    ci: tier.ci,
+                    c: tier.consequence,
+                    k: tier.coupling,
+                    t: tier.time_dim,
+                  })}
+                  {tier.life_safety && <> · {t('services.lifeSafetyAttr')}</>}
                   {tier.sla && <> · SLA</>}
                   <span className="muted"> — {tier.drivers.join('; ')}</span>
                 </>
               ) : (
                 <>
-                  — <span className="muted">(pre-v1.2 report: no tier stored)</span>
+                  — <span className="muted">{t('services.noTier')}</span>
                 </>
               )}
             </td>
           </tr>
           <tr>
-            <th>Redundancy</th>
+            <th>{t('services.thRedundancy')}</th>
             <td>
-              design {service.redundancy}; a first fault is{' '}
-              {service.exposure.first_fault_tolerated ? 'tolerated' : 'NOT tolerated — interrupts the service'}
+              {t('services.designLine', {
+                design: service.redundancy,
+                verdict: service.exposure.first_fault_tolerated
+                  ? t('services.tolerated')
+                  : t('services.notTolerated'),
+              })}
               {service.exposure.concurrent_faults_tolerated > 0 && (
-                <> · {service.exposure.concurrent_faults_tolerated} further concurrent fault(s) tolerated</>
+                <> · {t('services.concurrent', { n: service.exposure.concurrent_faults_tolerated })}</>
               )}
               {service.single_points_of_failure.length > 0 && (
                 <>
-                  {' '}· SPOF{service.single_points_of_failure.length > 1 ? 's' : ''}:{' '}
-                  {service.single_points_of_failure
-                    .map((spof) => `${spof.asset_id} (${spof.reason})`)
-                    .join(', ')}
+                  {' '}·{' '}
+                  {t('services.spofLine', {
+                    list: service.single_points_of_failure
+                      .map((spof) => `${spof.asset_id} (${spof.reason})`)
+                      .join(', '),
+                  })}
                 </>
               )}
             </td>
           </tr>
           <tr>
-            <th>Thermal buffer (M3-C)</th>
+            <th>{t('services.thThermal')}</th>
             <td>
               {service.thermal ? (
                 <>
                   {service.thermal.buffer_hours_after_worst_fault === null
-                    ? 'no post-fault deficit'
-                    : `${service.thermal.buffer_hours_after_worst_fault.toFixed(2)} h after the worst fault${
+                    ? t('services.noPostFaultDeficit')
+                    : `${t('services.afterWorst', {
+                        h: service.thermal.buffer_hours_after_worst_fault.toFixed(2),
+                      })}${
                         service.thermal.response_hours !== null
-                          ? ` vs ${service.thermal.response_hours} h response`
-                          : ' (response time unknown — scored without response comparison)'
+                          ? ` ${t('services.vsResponse', { r: service.thermal.response_hours })}`
+                          : ` ${t('services.responseUnknown')}`
                       }`}
                   {service.thermal.ride_through_min !== null && (
-                    <> · ride-through {service.thermal.ride_through_min} min</>
+                    <> · {t('services.rideThrough', { n: service.thermal.ride_through_min })}</>
                   )}
                 </>
               ) : (
-                <>— <span className="muted">(no thermal attributes)</span></>
+                <>— <span className="muted">{t('services.noThermalAttrs')}</span></>
               )}
             </td>
           </tr>
           <tr>
-            <th>Service variable</th>
+            <th>{t('services.thVariable')}</th>
             <td>
               <ServiceVariable thermal={service.thermal} />
             </td>
           </tr>
           <tr>
-            <th>Evidence</th>
+            <th>{t('services.thEvidence')}</th>
             <td>
               <CitationList citations={service.evidence} />
             </td>
           </tr>
           <tr>
-            <th>Data gaps</th>
+            <th>{t('services.thGaps')}</th>
             <td>
               {service.data_gaps.length === 0 ? (
-                <span className="empty">none</span>
+                <span className="empty">{t('state.none')}</span>
               ) : (
                 service.data_gaps.join('; ')
               )}
             </td>
           </tr>
           <tr>
-            <th>Risk history (30 d)</th>
+            <th>{t('services.thRiskHistory')}</th>
             <td>
-              — <span className="muted">(not computed yet: needs time-stamped assessment history; only deterministic snapshots are stored today)</span>
+              — <span className="muted">{t('services.riskHistoryPending')}</span>
             </td>
           </tr>
           <tr>
-            <th>Tier override history</th>
+            <th>{t('services.thOverrideHistory')}</th>
             <td>
-              — <span className="muted">(not supported yet: overrides require the approver workflow (RDS S-1.2 rule 4), which is not built)</span>
+              — <span className="muted">{t('services.overrideHistoryPending')}</span>
             </td>
           </tr>
         </tbody>
@@ -144,6 +169,7 @@ function ServiceDetail({ service }: { service: ServiceAssessment }) {
 }
 
 export function ServicesStep({ facilityId }: { facilityId: string }) {
+  const { t } = useLang()
   const [report, setReport] = useState<AssessmentReport | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -172,32 +198,23 @@ export function ServicesStep({ facilityId }: { facilityId: string }) {
 
   return (
     <section>
-      <h2>Services</h2>
-      <p className="note">
-        Every assessed service with its tier, redundancy margin, thermal buffer
-        and evidence. Risk history over 30 days and tier-override history are
-        not computed by this backend yet — they are marked unavailable below,
-        not simulated.
-      </p>
+      <h2>{t('services.title')}</h2>
+      <p className="note">{t('services.note')}</p>
       <div className="actions">
         <button type="button" onClick={() => void loadLatest()}>
-          Reload
+          {t('action.reload')}
         </button>
       </div>
       <ErrorNote message={error} onRetry={loadLatest} />
-      {loading && <p className="loading">Loading latest assessment…</p>}
+      {loading && <p className="loading">{t('state.loading')}</p>}
       {!loading && report === null && (
-        <p className="empty">
-          No assessments yet — run one from Overview, or start from Data
-          quality and the dependency graph.
-        </p>
+        <p className="empty">{t('state.noAssessments')}</p>
       )}
       {report !== null && (
         <>
           <p className="note">
-            From assessment of graph version <strong>v{report.graph_version}</strong> —{' '}
-            {report.services.length} service(s). Select a service on Overview to
-            see its ranking rationale; full detail per service is below.
+            {t('state.fromVersion', { n: report.graph_version, count: report.services.length })}{' '}
+            {t('services.selectNote')}
           </p>
           {report.services.map((service) => (
             <ServiceDetail key={service.service_id} service={service} />

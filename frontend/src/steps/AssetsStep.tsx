@@ -11,20 +11,22 @@ import { useCallback, useEffect, useState } from 'react'
 import { ApiError, getAssessment, listAssessments, runAssessment } from '../api'
 import type { AssetAssessment, AssessmentReport } from '../types'
 import { StatusBadge, statusFromRisk } from '../status'
+import { useLang } from '../i18n'
 import { ErrorNote } from './ErrorNote'
 
 function AssetRows({ assets }: { assets: AssetAssessment[] }) {
+  const { t } = useLang()
   return (
     <table>
       <thead>
         <tr>
-          <th>Asset</th>
-          <th>System · class</th>
-          <th>State</th>
-          <th>Criticality</th>
-          <th>Supports (services)</th>
-          <th>Tolerates (services)</th>
-          <th>Evidence</th>
+          <th>{t('th.asset')}</th>
+          <th>{t('assets.thSystemClass')}</th>
+          <th>{t('th.state')}</th>
+          <th>{t('th.criticality')}</th>
+          <th>{t('assets.thSupports')}</th>
+          <th>{t('assets.thTolerates')}</th>
+          <th>{t('assets.thEvidence')}</th>
         </tr>
       </thead>
       <tbody>
@@ -48,9 +50,9 @@ function AssetRows({ assets }: { assets: AssetAssessment[] }) {
             <td>{asset.tolerated_services.join(', ') || '—'}</td>
             <td>
               {asset.evidence.length === 0 ? (
-                <span className="empty">none</span>
+                <span className="empty">{t('state.none')}</span>
               ) : (
-                <span className="muted">{asset.evidence.length} citation(s)</span>
+                <span className="muted">{t('assets.citations', { n: asset.evidence.length })}</span>
               )}
             </td>
           </tr>
@@ -61,6 +63,7 @@ function AssetRows({ assets }: { assets: AssetAssessment[] }) {
 }
 
 export function AssetsStep({ facilityId }: { facilityId: string }) {
+  const { t } = useLang()
   const [report, setReport] = useState<AssessmentReport | null>(null)
   const [loading, setLoading] = useState(true)
   const [running, setRunning] = useState(false)
@@ -102,14 +105,8 @@ export function AssetsStep({ facilityId }: { facilityId: string }) {
 
   return (
     <section>
-      <h2>Assets</h2>
-      <p className="note">
-        Every asset behind the assessed services, with the services it supports
-        and its deterministic criticality state. Per the product spec this is a
-        drill-down — the service ranking stays on Overview. Health scores
-        (S(90 d)), degradation mechanisms and critical-spare coverage require
-        the M2 / MRO modules, which are not wired to this backend yet.
-      </p>
+      <h2>{t('assets.title')}</h2>
+      <p className="note">{t('assets.note')}</p>
       <div className="actions">
         <button
           type="button"
@@ -117,25 +114,21 @@ export function AssetsStep({ facilityId }: { facilityId: string }) {
           disabled={running}
           onClick={() => void run()}
         >
-          {running ? 'Assessing…' : 'Run new assessment'}
+          {running ? t('action.assessing') : t('action.run')}
         </button>
         <button type="button" onClick={() => void loadLatest()}>
-          Reload
+          {t('action.reload')}
         </button>
       </div>
       <ErrorNote message={error} onRetry={loadLatest} />
-      {loading && <p className="loading">Loading latest assessment…</p>}
+      {loading && <p className="loading">{t('state.loading')}</p>}
       {!loading && report === null && (
-        <p className="empty">
-          No assessments yet — run one above, or start from Data quality and the
-          dependency graph.
-        </p>
+        <p className="empty">{t('state.noAssessments')}</p>
       )}
       {report !== null && (
         <>
           <p className="note">
-            From assessment of graph version <strong>v{report.graph_version}</strong>{' '}
-            — {report.assets.length} assets on the critical paths.
+            {t('state.fromVersion', { n: report.graph_version, count: report.assets.length })}
           </p>
           <AssetRows assets={report.assets} />
         </>

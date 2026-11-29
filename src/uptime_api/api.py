@@ -42,6 +42,8 @@ from uptime_api.ingestion.inventory import (
 )
 from uptime_api.planner.schemas import PlanCardOut, PlanCreate
 from uptime_api.planner.service import PlannerService, PlanNotFound, UnknownPlanAsset
+from uptime_api.users.schemas import UserCreate, UserOut
+from uptime_api.users.service import UserAlreadyExists, UserNotFound, UserService
 from uptime_api.workorders.schemas import (
     WorkOrderCreate,
     WorkOrderOut,
@@ -555,3 +557,37 @@ def get_plan(
     except PlanNotFound as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     return PlanCardOut.model_validate(card)
+
+
+# --- Users (attribution only — no auth, no permissions; shadow mode) ------
+
+
+@router.post("/users", status_code=201)
+def create_user(
+    payload: UserCreate, session: Session = Depends(get_session)
+) -> UserOut:
+    """Register a console operator. Names are unique — they appear
+    verbatim in work-order confirmations and tier-override approvals."""
+    try:
+        user = UserService(session).create(payload)
+    except UserAlreadyExists as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return UserOut.model_validate(user)
+
+
+@router.get("/users")
+def list_users(session: Session = Depends(get_session)) -> list[UserOut]:
+    """All console operators, oldest first."""
+    return [UserOut.model_validate(user) for user in UserService(session).list()]
+
+
+@router.get("/users/{user_id}")
+def get_user(user_id: int, session: Session = Depends(get_session)) -> UserOut:
+    """One console operator."""
+    try:
+        user = UserService(session).get(user_id)
+    except UserNotFound as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    return UserOut.model_validate(user)

@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, commitGraphVersion, getGraph } from '../api'
 import type { GraphSnapshot, RedundancyConfig } from '../types'
+import { useLang } from '../i18n'
 import { ErrorNote } from './ErrorNote'
 
 const REDUNDANCY_OPTIONS: RedundancyConfig[] = ['N', 'N+1', '2N']
@@ -81,6 +82,7 @@ function nodeKeysOf(snapshot: GraphSnapshot, newServiceNames: string[]): Set<str
 }
 
 export function TopologyStep({ facilityId, onCommitted }: Props) {
+  const { t } = useLang()
   const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null)
   const [drafts, setDrafts] = useState<EdgeDraft[]>([])
   const [newServices, setNewServices] = useState<string[]>([])
@@ -120,9 +122,9 @@ export function TopologyStep({ facilityId, onCommitted }: Props) {
     }
   }, [facilityId])
 
-  if (loading) return <p className="loading">Loading graph…</p>
+  if (loading) return <p className="loading">{t('topology.loading')}</p>
   if (snapshot === null) {
-    return <ErrorNote message={error ?? 'graph unavailable'} />
+    return <ErrorNote message={error ?? t('topology.graphUnavailable')} />
   }
 
   const keys = nodeKeysOf(snapshot, newServices)
@@ -139,9 +141,7 @@ export function TopologyStep({ facilityId, onCommitted }: Props) {
     const name = serviceInput.trim()
     const valid = /^[A-Za-z0-9_.-]{1,120}$/.test(name)
     if (!valid || keys.has(name)) {
-      setError(
-        `service key "${name}" must be 1-120 chars of letters/digits/._- and unique`,
-      )
+      setError(t('topology.invalidServiceKey', { name }))
       return
     }
     setError(null)
@@ -168,60 +168,53 @@ export function TopologyStep({ facilityId, onCommitted }: Props) {
 
   return (
     <section>
-      <h2>Topology review — version {snapshot.version_no}</h2>
-      <p>
-        Confirm which assets serve which services. Redundancy: N fails on the first
-        fault, N+1 absorbs one, 2N absorbs a full path. Group redundant suppliers with
-        the same member-group name.
-      </p>
+      <h2>{t('topology.title', { n: snapshot.version_no })}</h2>
+      <p>{t('topology.intro')}</p>
 
-      <h3>Assets from inventory ({allAssets.length})</h3>
+      <h3>{t('topology.assetsTitle', { n: allAssets.length })}</h3>
       <ul className="node-list">
         {allAssets.map((node) => (
           <li key={node.node_key}>
-            <code>{node.node_key}</code> {node.asset_type ?? 'unknown type'}
+            <code>{node.node_key}</code> {node.asset_type ?? t('topology.unknownType')}
           </li>
         ))}
       </ul>
 
-      <h3>Services ({[...serviceNames, ...newServices].length})</h3>
+      <h3>{t('topology.servicesTitle', { n: [...serviceNames, ...newServices].length })}</h3>
       {serviceNames.length === 0 && newServices.length === 0 && (
-        <p className="empty">
-          No services defined yet — add at least one (e.g. “SVC-POWER” or
-          “SVC-REFRIG-CR1”).
-        </p>
+        <p className="empty">{t('topology.servicesEmpty')}</p>
       )}
       <ul className="node-list">
         {serviceNames.map((name) => (
           <li key={name}>
-            <code>{name}</code> (from inventory)
+            <code>{name}</code> {t('topology.fromInventory')}
           </li>
         ))}
         {newServices.map((name) => (
           <li key={name}>
-            <code>{name}</code> (new)
+            <code>{name}</code> {t('topology.new')}
           </li>
         ))}
       </ul>
       <div className="actions">
         <input
           value={serviceInput}
-          placeholder="new service key, e.g. SVC-POWER"
+          placeholder={t('topology.servicePlaceholder')}
           onChange={(event) => setServiceInput(event.target.value)}
         />
         <button type="button" onClick={addService}>
-          Add service
+          {t('topology.addService')}
         </button>
       </div>
 
-      <h3>Dependencies</h3>
+      <h3>{t('topology.dependencies')}</h3>
       <table>
         <thead>
           <tr>
-            <th>Supplier</th>
-            <th>Serves</th>
-            <th>Redundancy</th>
-            <th>Member group</th>
+            <th>{t('topology.thSupplier')}</th>
+            <th>{t('topology.thServes')}</th>
+            <th>{t('th.redundancy')}</th>
+            <th>{t('topology.thMemberGroup')}</th>
             <th />
           </tr>
         </thead>
@@ -273,7 +266,7 @@ export function TopologyStep({ facilityId, onCommitted }: Props) {
               <td>
                 <input
                   value={draft.memberGroup}
-                  placeholder="e.g. power_sources"
+                  placeholder={t('topology.groupPlaceholder')}
                   onChange={(event) => updateDraft(index, { memberGroup: event.target.value })}
                 />
               </td>
@@ -283,7 +276,7 @@ export function TopologyStep({ facilityId, onCommitted }: Props) {
                   className="link"
                   onClick={() => setDrafts(drafts.filter((_, i) => i !== index))}
                 >
-                  remove
+                  {t('topology.remove')}
                 </button>
               </td>
             </tr>
@@ -292,7 +285,7 @@ export function TopologyStep({ facilityId, onCommitted }: Props) {
       </table>
       <div className="actions">
         <button type="button" onClick={() => setDrafts([...drafts, emptyEdge()])}>
-          Add dependency
+          {t('topology.addDependency')}
         </button>
         <button
           type="button"
@@ -300,7 +293,7 @@ export function TopologyStep({ facilityId, onCommitted }: Props) {
           disabled={!anyDraftValid || committing}
           onClick={() => void commit()}
         >
-          {committing ? 'Committing…' : 'Commit topology version'}
+          {committing ? t('topology.committing') : t('topology.commit')}
         </button>
       </div>
       <ErrorNote message={error} />
